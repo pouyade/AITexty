@@ -43,7 +43,7 @@ jobs:
 
       # Configure Android SDK
       - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
 
       # Build universal APK
       - name: Build universal APK
