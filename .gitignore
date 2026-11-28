@@ -38,3 +38,6 @@ google-services.json
 # macOS / local tooling
 .DS_Store
 design-mockups/node_modules/
+/train/datasets/persian.csv
+/train/datasets
+model/misclassified.csv

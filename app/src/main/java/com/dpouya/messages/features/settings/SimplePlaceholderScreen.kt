@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -21,7 +22,8 @@ fun SimplePlaceholderScreen(title: String, body: String, onBack: () -> Unit) {
     Column(
         Modifier
             .fillMaxSize()
-            .background(colors.mainBackground),
+            .background(colors.mainBackground)
+            .statusBarsPadding(),
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             BackIconButton(onBack)

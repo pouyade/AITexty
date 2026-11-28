@@ -17,10 +17,11 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-
+import com.dpouya.messages.ml.SpamClassifier
 class SmsRepository(
     private val context: Context,
     private val db: MessagesDatabase,
+    private val spamClassifier: SpamClassifier,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val conversations = db.conversationDao()
@@ -31,6 +32,75 @@ class SmsRepository(
         if (q.isBlank()) conversations.observeAll() else conversations.search(q)
     fun observeConversation(id: Long) = conversations.observeById(id)
     fun observeMessages(conversationId: Long) = messages.observeForConversation(conversationId)
+    fun observeSpamMessages() = messages.observeSpamMessages()
+    fun observeSpamConversations() = messages.observeSpamConversations()
+    fun observeSpamCount() = messages.observeSpamCount()
+
+    suspend fun markConversationNotSpam(conversationId: Long) {
+        messages.markConversationAsNotSpam(conversationId)
+    }
+
+    suspend fun markConversationSpam(conversationId: Long) {
+        messages.markConversationAsSpam(conversationId)
+    }
+
+    suspend fun markMessageSpam(messageId: Long, probability: Double) {
+        messages.markMessageAsSpam(messageId, probability)
+    }
+
+    suspend fun markMessageNotSpam(messageId: Long) {
+        messages.markMessageAsNotSpam(messageId)
+    }
+
+    suspend fun deleteMessage(message: MessageEntity) = withContext(Dispatchers.IO) {
+        deleteFromProvider(message.address, message.body)
+        messages.deleteById(message.id)
+    }
+
+    suspend fun deleteConversation(conversationId: Long) = withContext(Dispatchers.IO) {
+        val conversation = conversations.getById(conversationId) ?: return@withContext
+        deleteFromProvider(conversation.address, null)
+        messages.deleteForConversation(conversationId)
+        conversations.deleteById(conversationId)
+    }
+
+    /**
+     * Best-effort removal from the system SMS provider so the next sync does
+     * not bring the deleted rows back. When this app is not the default SMS
+     * app the provider rejects the delete and the local copy is still removed.
+     */
+    private fun deleteFromProvider(address: String, body: String?) {
+        runCatching {
+            val resolver = context.contentResolver
+            val targetAddress = normalize(address)
+            val ids = mutableListOf<Long>()
+            resolver.query(
+                Telephony.Sms.CONTENT_URI,
+                arrayOf(Telephony.Sms._ID, Telephony.Sms.ADDRESS, Telephony.Sms.BODY),
+                null,
+                null,
+                null,
+            )?.use { cursor ->
+                val idIndex = cursor.getColumnIndexOrThrow(Telephony.Sms._ID)
+                val addressIndex = cursor.getColumnIndexOrThrow(Telephony.Sms.ADDRESS)
+                val bodyIndex = cursor.getColumnIndexOrThrow(Telephony.Sms.BODY)
+                while (cursor.moveToNext()) {
+                    val rawAddress = cursor.getString(addressIndex) ?: continue
+                    if (normalize(rawAddress) != targetAddress) continue
+                    if (body != null && cursor.getString(bodyIndex) != body) continue
+                    ids += cursor.getLong(idIndex)
+                    if (body != null) break
+                }
+            }
+            ids.forEach { id ->
+                resolver.delete(
+                    android.content.ContentUris.withAppendedId(Telephony.Sms.CONTENT_URI, id),
+                    null,
+                    null,
+                )
+            }
+        }
+    }
 
     suspend fun syncFromProvider() = withContext(Dispatchers.IO) {
         val cursor = context.contentResolver.query(
@@ -89,6 +159,20 @@ class SmsRepository(
                 importThread(key, conv.id)
             }
         }
+
+        // Re-evaluate messages already stored locally so older inbox messages
+        // also appear in the spam list after the classifier feature is enabled.
+        // Messages the user explicitly marked as "Not spam" keep that decision.
+        messages.getIncomingMessages()
+            .filterNot { it.spamUserOverride }
+            .forEach { message ->
+                val prediction = spamClassifier.predict(message.body)
+                messages.updateSpamClassification(
+                    id = message.id,
+                    label = prediction.label,
+                    probability = prediction.spamProbability,
+                )
+            }
     }
 
     private suspend fun importThread(addressKey: String, conversationId: Long) {
@@ -111,14 +195,18 @@ class SmsRepository(
                 val body = it.getString(1) ?: ""
                 val date = it.getLong(2)
                 val type = it.getInt(3)
+                val isIncoming = type == Telephony.Sms.MESSAGE_TYPE_INBOX
+                val prediction = if (isIncoming) spamClassifier.predict(body) else null
                 messages.insert(
                     MessageEntity(
                         conversationId = conversationId,
                         address = addressKey,
                         body = body,
                         timestamp = date,
-                        isOutgoing = type != Telephony.Sms.MESSAGE_TYPE_INBOX,
+                        isOutgoing = !isIncoming,
                         status = MessageEntity.Status.DELIVERED,
+                        spamLabel = prediction?.label ?: "ham",
+                        spamProbability = prediction?.spamProbability ?: 0.0,
                     ),
                 )
             }
@@ -212,11 +300,19 @@ class SmsRepository(
         }
     }
 
-    fun onIncomingSms(address: String, body: String, timestamp: Long) {
+    fun onIncomingSms(
+        address: String,
+        body: String,
+        timestamp: Long
+    ) {
         scope.launch {
+            val prediction = spamClassifier.predict(body)
+
             val key = normalize(address)
             val name = ContactRepository(context).resolveDisplayName(address)
+
             var conv = conversations.getByAddress(key)
+
             if (conv == null) {
                 val id = conversations.insert(
                     ConversationEntity(
@@ -239,20 +335,24 @@ class SmsRepository(
                 )
                 conv = conversations.getByAddress(key)
             }
-            val c = conv ?: return@launch
+
+            val conversation = conv ?: return@launch
+
             messages.insert(
                 MessageEntity(
-                    conversationId = c.id,
+                    conversationId = conversation.id,
                     address = key,
                     body = body,
                     timestamp = timestamp,
                     isOutgoing = false,
                     status = MessageEntity.Status.DELIVERED,
+
+                    spamLabel = prediction.label,
+                    spamProbability = prediction.spamProbability,
                 ),
             )
         }
     }
-
     private fun normalize(address: String): String =
         address.filter { it.isDigit() || it == '+' }.ifBlank { address.trim() }
 }

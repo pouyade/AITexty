@@ -1,29 +1,25 @@
 package com.dpouya.messages.features.about
 
-import androidx.compose.foundation.Canvas
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ChevronRight
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
+import androidx.compose.material.icons.outlined.Code
+import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.Send
+import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.dpouya.messages.core.components.BackIconButton
 import com.dpouya.messages.core.theme.Dimens
@@ -33,59 +29,65 @@ import com.dpouya.messages.core.theme.MessagesTypography
 @Composable
 fun AboutScreen(onBack: () -> Unit) {
     val colors = MessagesThemeTokens.colors
-    Column(
-        Modifier
-            .fillMaxSize()
-            .background(colors.mainBackground),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
+    val context = LocalContext.current
+    val version = runCatching {
+        context.packageManager.getPackageInfo(context.packageName, 0).versionName
+    }.getOrNull() ?: "1.0.0"
+    val features = listOf(
+        "SMS inbox and conversations", "On-device spam detection", "Spam message filtering",
+        "Contact browsing and search", "Light, dark and system themes", "English and Persian language selection"
+    )
+    Column(Modifier.fillMaxSize().background(colors.mainBackground).statusBarsPadding()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             BackIconButton(onBack)
-            Text("About", style = MessagesTypography.sectionTitle, color = colors.primaryText)
+            Text("About AITexty", style = MessagesTypography.sectionTitle, color = colors.primaryText)
         }
-        Spacer(Modifier.height(48.dp))
-        Canvas(Modifier.size(80.dp)) {
-            drawRoundRect(
-                color = colors.accent,
-                topLeft = Offset(size.width * 0.12f, size.height * 0.1f),
-                size = Size(size.width * 0.76f, size.height * 0.62f),
-                cornerRadius = CornerRadius(8.dp.toPx()),
-                style = Stroke(width = 4.dp.toPx()),
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Dimens.screenPadding)) {
+            Spacer(Modifier.height(16.dp))
+            Text("AITexty", style = MessagesTypography.aboutTitle, color = colors.primaryText)
+            Text("Version $version", style = MessagesTypography.timestamp, color = colors.secondaryText)
+            Spacer(Modifier.height(8.dp))
+            Text("A privacy-focused SMS app with on-device spam detection.", color = colors.secondaryText)
+            Spacer(Modifier.height(22.dp))
+            Text("App features", style = MessagesTypography.sectionTitle, color = colors.primaryText)
+            features.forEach { Text("•  $it", modifier = Modifier.padding(top = 9.dp), color = colors.primaryText) }
+            Spacer(Modifier.height(22.dp))
+            Text("Privacy", style = MessagesTypography.sectionTitle, color = colors.primaryText)
+            Text(
+                "SMS content is processed on your device for spam detection and stored locally so the app can display your conversations. The supplied source code contains no SMS-upload endpoint or analytics/tracking integration. The app does not send your SMS content to an AI or other remote server. SMS sending happens only when you choose to send a message, through Android's SMS service.",
+                modifier = Modifier.padding(top = 8.dp), color = colors.secondaryText
             )
-            val cy = size.height * 0.38f
-            val r = 3.8.dp.toPx()
-            listOf(0.32f, 0.5f, 0.68f).forEach { x ->
-                drawCircle(colors.accent, radius = r, center = Offset(size.width * x, cy))
-            }
+            Spacer(Modifier.height(22.dp))
+            Text("Developer", style = MessagesTypography.sectionTitle, color = colors.primaryText)
+            Text("Pouya Demokri", modifier = Modifier.padding(top = 8.dp), color = colors.primaryText, fontWeight = FontWeight.SemiBold)
+            AboutLink("Website · dpouya.com", "https://dpouya.com", Icons.Outlined.Language)
+            AboutLink("GitHub · @pouyade", "https://github.com/pouyade", Icons.Outlined.Code)
+            AboutLink("LinkedIn · Pouya Demokri", "https://www.linkedin.com/in/pouya-demokri-54443b414/", Icons.Outlined.Link)
+            AboutLink("Source code · AITexty", "https://github.com/pouyade/AITexty", Icons.Outlined.Code)
+            AboutLink("Telegram · @dpouya_com", "https://t.me/dpouya_com", Icons.Outlined.Send)
+            Spacer(Modifier.height(18.dp))
+            Button(onClick = {
+                val share = Intent(Intent.ACTION_SEND).setType("text/plain")
+                    .putExtra(Intent.EXTRA_TEXT, "Try AITexty — https://github.com/pouyade/AITexty")
+                context.startActivity(Intent.createChooser(share, "Share AITexty"))
+            }, modifier = Modifier.fillMaxWidth()) { Text("Share app") }
+            Spacer(Modifier.height(24.dp))
+            Text("Open-source project · https://github.com/pouyade/AITexty", color = colors.secondaryText, style = MessagesTypography.timestamp)
+            Spacer(Modifier.height(24.dp))
         }
-        Spacer(Modifier.height(16.dp))
-        Text("Messages", style = MessagesTypography.aboutTitle, color = colors.primaryText)
-        Spacer(Modifier.height(6.dp))
-        Text("Version 1.0.0", style = MessagesTypography.timestamp, color = colors.secondaryText)
-        Spacer(Modifier.height(6.dp))
-        Text("Simple. Fast. Reliable.", style = MessagesTypography.messagePreview, color = colors.secondaryText)
-        Spacer(Modifier.height(40.dp))
-        AboutLink("Terms of Service")
-        Spacer(Modifier.height(10.dp))
-        AboutLink("Privacy Policy")
     }
 }
 
 @Composable
-private fun AboutLink(title: String) {
+private fun AboutLink(title: String, url: String, icon: androidx.compose.ui.graphics.vector.ImageVector) {
     val colors = MessagesThemeTokens.colors
-    Row(
-        Modifier
-            .padding(horizontal = Dimens.screenPadding)
-            .fillMaxWidth()
-            .height(52.dp)
-            .clip(RoundedCornerShape(Dimens.cardRadius))
-            .background(colors.secondaryBackground)
-            .clickable { }
-            .padding(horizontal = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(title, style = MessagesTypography.settingsLabel, color = colors.primaryText, modifier = Modifier.weight(1f))
-        Icon(Icons.Outlined.ChevronRight, null, tint = colors.mutedText)
+    val context = LocalContext.current
+    Row(Modifier.fillMaxWidth().padding(top = 9.dp).clip(RoundedCornerShape(14.dp))
+        .background(colors.secondaryBackground).clickable {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, tint = colors.accent)
+        Spacer(Modifier.width(12.dp))
+        Text(title, color = colors.primaryText)
     }
 }

@@ -2,10 +2,12 @@ package com.dpouya.messages.features.settings
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Block
@@ -40,6 +42,8 @@ fun SettingsScreen(
     onNotifications: () -> Unit,
     onPrivacy: () -> Unit,
     onBlocked: () -> Unit,
+    contentPadding: PaddingValues = PaddingValues(),
+    showBackButton: Boolean = true,
 ) {
     val colors = MessagesThemeTokens.colors
     val themeMode by themePreferences.themeMode.collectAsStateWithLifecycle(ThemeMode.SYSTEM)
@@ -48,9 +52,15 @@ fun SettingsScreen(
     Column(
         Modifier
             .fillMaxSize()
-            .background(colors.mainBackground),
+            .background(colors.mainBackground)
+            .then(if (showBackButton) Modifier.statusBarsPadding() else Modifier)
+            .padding(contentPadding),
     ) {
-        BackIconButton(onBack)
+        if (showBackButton) {
+            BackIconButton(onBack)
+        } else {
+            Spacer(Modifier.height(Dimens.titleTop))
+        }
         ScreenTitle(
             "Settings",
             Modifier.padding(horizontal = Dimens.screenPadding),

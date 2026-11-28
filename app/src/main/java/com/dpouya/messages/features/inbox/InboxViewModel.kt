@@ -33,6 +33,14 @@ class InboxViewModel(
         viewModelScope.launch { smsRepository.syncFromProvider() }
     }
 
+    fun deleteConversation(conversationId: Long) {
+        viewModelScope.launch { smsRepository.deleteConversation(conversationId) }
+    }
+
+    fun markSpam(conversationId: Long) {
+        viewModelScope.launch { smsRepository.markConversationSpam(conversationId) }
+    }
+
     class Factory(private val repo: SmsRepository) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T = InboxViewModel(repo) as T

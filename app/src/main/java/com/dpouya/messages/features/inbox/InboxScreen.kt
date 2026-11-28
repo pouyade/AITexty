@@ -1,7 +1,9 @@
 package com.dpouya.messages.features.inbox
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -19,19 +21,32 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.LightMode
+import androidx.compose.material.icons.outlined.Shield
+import com.dpouya.messages.core.theme.ThemeMode
+import com.dpouya.messages.data.preferences.ThemePreferences
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dpouya.messages.core.components.AccentFab
 import com.dpouya.messages.core.components.InitialsAvatar
 import com.dpouya.messages.core.components.MessagesIconButton
@@ -51,10 +66,13 @@ fun InboxScreen(
     onCompose: () -> Unit,
     onOpenSettings: () -> Unit,
     contentPadding: PaddingValues,
+    themePreferences: ThemePreferences,
 ) {
     val colors = MessagesThemeTokens.colors
     val conversations by viewModel.conversations.collectAsStateWithLifecycle()
     val query by viewModel.searchQuery.collectAsStateWithLifecycle()
+    val themeMode by themePreferences.themeMode.collectAsStateWithLifecycle(ThemeMode.SYSTEM)
+    val scope = rememberCoroutineScope()
 
     LaunchedEffect(Unit) { viewModel.sync() }
 
@@ -74,6 +92,11 @@ fun InboxScreen(
             ) {
                 ScreenTitle("Messages", Modifier.weight(1f))
                 MessagesIconButton(
+                    icon = if (themeMode == ThemeMode.DARK) Icons.Outlined.LightMode else Icons.Outlined.DarkMode,
+                    contentDescription = "Toggle theme",
+                    onClick = { scope.launch { themePreferences.setThemeMode(if (themeMode == ThemeMode.DARK) ThemeMode.LIGHT else ThemeMode.DARK) } },
+                )
+                MessagesIconButton(
                     icon = Icons.Outlined.Edit,
                     contentDescription = "New message",
                     onClick = onCompose,
@@ -92,7 +115,12 @@ fun InboxScreen(
             } else {
                 LazyColumn(Modifier.weight(1f)) {
                     items(conversations, key = { it.id }) { item ->
-                        ConversationRow(item) { onOpenConversation(item.id) }
+                        ConversationRow(
+                            item = item,
+                            onClick = { onOpenConversation(item.id) },
+                            onDelete = { viewModel.deleteConversation(item.id) },
+                            onSpam = { viewModel.markSpam(item.id) },
+                        )
                         ThinDivider()
                     }
                 }
@@ -110,14 +138,24 @@ fun InboxScreen(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ConversationRow(item: ConversationEntity, onClick: () -> Unit) {
+private fun ConversationRow(
+    item: ConversationEntity,
+    onClick: () -> Unit,
+    onDelete: () -> Unit,
+    onSpam: () -> Unit,
+) {
     val colors = MessagesThemeTokens.colors
+    var menuExpanded by remember { mutableStateOf(false) }
     Row(
         Modifier
             .fillMaxWidth()
             .height(Dimens.conversationRow)
-            .clickable(onClick = onClick)
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = { menuExpanded = true },
+            )
             .padding(horizontal = Dimens.screenPadding),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -166,6 +204,27 @@ private fun ConversationRow(item: ConversationEntity, onClick: () -> Unit) {
                     }
                 }
             }
+        }
+        DropdownMenu(
+            expanded = menuExpanded,
+            onDismissRequest = { menuExpanded = false },
+        ) {
+            DropdownMenuItem(
+                text = { Text("Delete") },
+                leadingIcon = { Icon(Icons.Outlined.Delete, contentDescription = null) },
+                onClick = {
+                    menuExpanded = false
+                    onDelete()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text("Spam") },
+                leadingIcon = { Icon(Icons.Outlined.Shield, contentDescription = null) },
+                onClick = {
+                    menuExpanded = false
+                    onSpam()
+                },
+            )
         }
     }
 }

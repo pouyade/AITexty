@@ -1,5 +1,6 @@
 package com.dpouya.messages.data.local
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -23,6 +24,12 @@ data class MessageEntity(
     val timestamp: Long,
     val isOutgoing: Boolean,
     val status: String = Status.SENT, // SENT, DELIVERED, FAILED
+    val spamLabel: String = "ham",
+    val spamProbability: Double = 0.0,
+    // Set when the user explicitly marks a message/conversation as "Not spam".
+    // Such messages are never re-classified by the automatic sync pass.
+    @ColumnInfo(defaultValue = "0")
+    val spamUserOverride: Boolean = false,
 ) {
     object Status {
         const val SENT = "SENT"
