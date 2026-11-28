@@ -38,6 +38,11 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
 
+      - name: Install Android SDK components
+        run: |
+          sdkmanager --install "platform-tools"
+          
+
       - name: Build universal APK
         run: ./gradlew :app:fatApk --no-daemon
 
